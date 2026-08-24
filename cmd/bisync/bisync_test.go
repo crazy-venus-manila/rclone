@@ -1152,6 +1152,18 @@ func (b *bisyncTest) runBisync(ctx context.Context, args []string) (err error) {
 		case "max-delete":
 			opt.MaxDelete, err = strconv.Atoi(val)
 			require.NoError(b.t, err, "parsing max-delete=%q", val)
+		case "max-delete-renames-aware":
+			opt.MaxDeleteRenamesAware = true
+		case "track-renames":
+			ci.TrackRenames = true
+		case "track-renames-strategy":
+			ci.TrackRenamesStrategy = val
+		case "checkers":
+			ci.Checkers, err = strconv.Atoi(val)
+			require.NoError(b.t, err, "parsing checkers=%q", val)
+		case "transfers":
+			ci.Transfers, err = strconv.Atoi(val)
+			require.NoError(b.t, err, "parsing transfers=%q", val)
 		case "size-only":
 			ci.SizeOnly = true
 		case "ignore-size":

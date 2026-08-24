@@ -541,22 +541,38 @@ func (b *bisyncRun) applyDeltas(ctx context.Context, ds1, ds2 *deltaSet) (result
 	return
 }
 
-// excessDeletes checks whether number of deletes is within allowed range
-func (ds *deltaSet) excessDeletes() bool {
+func (ds *deltaSet) effectiveDeletes(exemptions int) int {
+	return max(0, ds.deleted-exemptions)
+}
+
+func (ds *deltaSet) exceedsDeletes(exemptions int) bool {
 	maxDelete := ds.opt.MaxDelete
 	maxRatio := float64(maxDelete) / 100.0
 	curRatio := 0.0
-	if ds.deleted > 0 && ds.oldCount > 0 {
-		curRatio = float64(ds.deleted) / float64(ds.oldCount)
+	effectiveDeletes := ds.effectiveDeletes(exemptions)
+	if effectiveDeletes > 0 && ds.oldCount > 0 {
+		curRatio = float64(effectiveDeletes) / float64(ds.oldCount)
 	}
+	return curRatio > maxRatio
+}
 
-	if curRatio <= maxRatio {
+// excessDeletes checks whether number of deletes is within allowed range
+func (ds *deltaSet) excessDeletes(exemptions int) bool {
+	if !ds.exceedsDeletes(exemptions) {
 		return false
 	}
 
+	maxDelete := ds.opt.MaxDelete
+	effectiveDeletes := ds.effectiveDeletes(exemptions)
+	if exemptions > 0 {
+		fs.Errorf("Safety abort",
+			"too many deletes (>%d%%, %d of %d after excluding %d tracked renames) on %s %s. Run with --force if desired.",
+			maxDelete, effectiveDeletes, ds.oldCount, exemptions, ds.msg, quotePath(bilib.FsPath(ds.fs)))
+		return true
+	}
 	fs.Errorf("Safety abort",
 		"too many deletes (>%d%%, %d of %d) on %s %s. Run with --force if desired.",
-		maxDelete, ds.deleted, ds.oldCount, ds.msg, quotePath(bilib.FsPath(ds.fs)))
+		maxDelete, effectiveDeletes, ds.oldCount, ds.msg, quotePath(bilib.FsPath(ds.fs)))
 	return true
 }
 

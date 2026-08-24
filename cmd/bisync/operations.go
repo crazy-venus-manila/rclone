@@ -85,6 +85,9 @@ func Bisync(ctx context.Context, fs1, fs2 fs.Fs, optArg *Options) (err error) {
 	}
 	ci := fs.GetConfig(ctx)
 	opt.OrigBackupDir = ci.BackupDir
+	if opt.MaxDeleteRenamesAware && !ci.TrackRenames {
+		return errors.New("--max-delete-renames-aware requires --track-renames")
+	}
 
 	if ci.TerminalColorMode == fs.TerminalColorModeAlways || (ci.TerminalColorMode == fs.TerminalColorModeAuto && !log.Redirected()) {
 		ColorsLock.Lock()
@@ -346,7 +349,20 @@ func (b *bisyncRun) runLocked(octx context.Context) (err error) {
 	// Check for too many deleted files - possible error condition.
 	// Don't want to start deleting on the other side!
 	if !opt.Force {
-		if ds1.excessDeletes() || ds2.excessDeletes() {
+		renameExemptions1, renameExemptions2 := 0, 0
+		if opt.MaxDeleteRenamesAware && (ds1.exceedsDeletes(0) || ds2.exceedsDeletes(0)) {
+			renameExemptions1, renameExemptions2, err = b.trackedRenameExemptions(fctx, ds1, ds2)
+			if err != nil {
+				return err
+			}
+			if renameExemptions1 > 0 {
+				fs.Infof(nil, "Path1: excluding %d tracked renames from --max-delete", renameExemptions1)
+			}
+			if renameExemptions2 > 0 {
+				fs.Infof(nil, "Path2: excluding %d tracked renames from --max-delete", renameExemptions2)
+			}
+		}
+		if ds1.excessDeletes(renameExemptions1) || ds2.excessDeletes(renameExemptions2) {
 			b.abort = true
 			return errors.New("too many deletes")
 		}

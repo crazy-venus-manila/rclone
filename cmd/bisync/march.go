@@ -15,6 +15,8 @@ import (
 type bisyncMarch struct {
 	ls1            *fileList
 	ls2            *fileList
+	objects1       map[string]fs.Object
+	objects2       map[string]fs.Object
 	err            error
 	firstErr       error
 	marchAliasLock sync.Mutex
@@ -123,6 +125,13 @@ func (b *bisyncRun) parse(e fs.DirEntry, isPath1 bool) {
 func (b *bisyncRun) setupListing() {
 	b.march.ls1 = newFileList()
 	b.march.ls2 = newFileList()
+	if b.opt.MaxDeleteRenamesAware {
+		b.march.objects1 = make(map[string]fs.Object)
+		b.march.objects2 = make(map[string]fs.Object)
+	} else {
+		b.march.objects1 = nil
+		b.march.objects2 = nil
+	}
 
 	// note that --ignore-listing-checksum is different from --ignore-checksum
 	// and we already checked it when we set b.opt.Compare.HashType1 and 2
@@ -167,6 +176,13 @@ func (b *bisyncRun) ForObject(o fs.Object, isPath1 bool) {
 	flags := "-" // "-" for a file and "d" for a directory
 	b.march.marchLsLock.Lock()
 	ls.put(o.Remote(), o.Size(), modtime, hashVal, id, flags)
+	if b.opt.MaxDeleteRenamesAware {
+		objects := b.march.objects1
+		if !isPath1 {
+			objects = b.march.objects2
+		}
+		objects[o.Remote()] = o
+	}
 	b.march.marchLsLock.Unlock()
 }
 
